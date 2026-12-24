@@ -12,7 +12,9 @@ import urllib.request
 
 SERVER = "https://ntfy.sh"
 ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"    # no i, l, o, 0 or 1: the code is typed on a phone
-VARIABLE = "ForeverArmouryCooldowns"
+ADDON = "ForeverArmoury"
+VARIABLE = "ForeverArmouryDB"                   # its "cooldowns" is the Profession Cooldowns part's record
+TOGETHER = 5                                    # seconds: cooldowns that end this close are one
 MOST_BYTES = 3900                               # ntfy takes 4096 bytes a message
 KEEP_READY = 3 * 86400                          # how long a finished cooldown still shows on the phone
 RESEND = 3 * 3600                               # ntfy.sh keeps a message 12 hours, so say it again well before that
@@ -34,7 +36,7 @@ def topic(code):
 # ---- the game's saved file ----
 def find_files(root):
     """The addon's saved file for every account and every version of the game under a World of Warcraft folder."""
-    tail = os.path.join("WTF", "Account", "*", "SavedVariables", "ForeverArmoury.lua")
+    tail = os.path.join("WTF", "Account", "*", "SavedVariables", ADDON + ".lua")
     root = glob.escape(root)
     return sorted(set(glob.glob(os.path.join(root, "_*_", tail)) + glob.glob(os.path.join(root, tail))))
 
@@ -43,14 +45,16 @@ def guess_roots():
     roots = []
     try:
         import winreg
-        for key in (r"SOFTWARE\WOW6432Node\Blizzard Entertainment\World of Warcraft", r"SOFTWARE\Blizzard Entertainment\World of Warcraft"):
-            try:
-                with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key) as k:
-                    path = winreg.QueryValueEx(k, "InstallPath")[0].rstrip("\\/")
-                    # the path may name one version's folder; its parent holds them all
-                    roots.append(os.path.dirname(path) if re.fullmatch(r"_.*_", os.path.basename(path)) else path)
-            except OSError:
-                pass
+        blizzard, installed = r"Blizzard Entertainment\World of Warcraft", r"Microsoft\Windows\CurrentVersion\Uninstall\World of Warcraft"
+        for key, value in ((installed, "InstallLocation"), (installed + " Classic Era", "InstallLocation"), (blizzard, "InstallPath")):
+            for software in ("SOFTWARE\\WOW6432Node\\", "SOFTWARE\\"):
+                try:
+                    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, software + key) as k:
+                        path = winreg.QueryValueEx(k, value)[0].rstrip("\\/")
+                        # the path may name one version's folder; its parent holds them all
+                        roots.append(os.path.dirname(path) if re.fullmatch(r"_.*_", os.path.basename(path)) else path)
+                except OSError:
+                    pass
     except ImportError:
         pass
     for drive in string.ascii_uppercase[2:]:
@@ -65,7 +69,7 @@ def guess_root():
     return next((r for r in there if find_files(r)), there[0] if there else None)
 
 
-# ---- Lua, as much of it as a saved variable uses ----
+# ---- Lua, as much of it as a saved variable and the addon's own lists use ----
 TOKEN = re.compile(r'''\s+|--[^\n]*|(?P<str>"(?:[^"\\]|\\.)*")|(?P<num>-?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)|(?P<word>[A-Za-z_]\w*)|(?P<op>[{}\[\]=,;])''', re.S)
 ESCAPE = re.compile(rb"\\(\d{1,3}|.)", re.S)
 
@@ -107,8 +111,17 @@ def read_value(toks, tok):
                 raise ValueError("a key without a value")
             table[key] = read_value(toks, next(toks))
         else:
-            table[n] = read_value(toks, tok)
-            n += 1
+            after = next(toks) if tok[0] == "word" else None
+            if after == ("op", "="):                        # name = value
+                table[tok[1]] = read_value(toks, next(toks))
+            else:
+                table[n] = read_value(toks, tok)
+                n += 1
+                if after:
+                    tok = after
+                    if tok in (("op", ","), ("op", ";")):
+                        tok = next(toks)
+                    continue
         tok = next(toks)
         if tok in (("op", ","), ("op", ";")):
             tok = next(toks)
@@ -125,21 +138,94 @@ def read_variable(text, name):
     return read_value(toks, next(toks))
 
 
+class NoList(Exception):
+    """The addon's list of recipes isn't beside the game's saved files."""
+
+
+def as_table(value):
+    return value if isinstance(value, dict) else {}
+
+
+def read_list(saved_file):
+    """The addon's own list of long cooldowns, {key: {name, secs, skill, group}}: s and a spell's id, or i and an item's."""
+    game = saved_file
+    for _ in range(5):                                      # <game>/WTF/Account/<account>/SavedVariables/<file>
+        game = os.path.dirname(game)
+    try:
+        with open(os.path.join(game, "Interface", "AddOns", ADDON, "Data", "Cooldowns.lua"), encoding="utf-8") as f:
+            text = f.read()
+    except FileNotFoundError:
+        raise NoList from None
+    known = {}
+    for variable, kind in (("FA.CooldownSpells", "spell"), ("FA.CooldownItems", "item")):
+        for entry in as_table(read_variable(text, variable)).values():
+            known["%s%d" % (kind[0], entry[kind])] = entry
+    return known
+
+
+def shared_name(rec, group, ready, secs, members, known):
+    """What to call recipes on one cooldown, by the addon's own rule: the one cast last, if this cooldown began with it;
+    else the only one as long as the cooldown; else the group's name."""
+    used = as_table(as_table(rec.get("used")).get(group))
+    spell, at = used.get("spell"), used.get("at")
+    if isinstance(spell, float) and isinstance(at, float):
+        key = "s%d" % spell
+        if key in members and abs(ready - (secs or known[key]["secs"]) - at) <= 120:
+            return known[key]["name"]
+    same = [k for k in members if secs and abs(known[k]["secs"] - secs) <= TOGETHER]
+    return known[same[0]]["name"] if len(same) == 1 else known[members[0]]["group"]
+
+
+def character_cooldowns(rec, skip, known):
+    """[(id, name, ready)] of one character: recipes that share a cooldown are one, and what the player hid is left out."""
+    cds = {k: cd for k, cd in as_table(rec.get("cds")).items()
+           if isinstance(k, str) and isinstance(cd, dict) and isinstance(cd.get("ready"), float) and (k in known or k[:1] == "i")}
+    off, rows, groups = as_table(rec.get("off")), [], {}
+    for key in sorted(cds):
+        entry = known.get(key, {})
+        if entry.get("group"):
+            groups.setdefault("%s:%s" % (entry["skill"], entry["group"]), []).append(key)
+
+    def hidden(*keys):
+        return any(off.get(k) or skip.get(k) for k in keys)
+
+    done = set()
+    for group, members in groups.items():
+        last = max(members, key=lambda k: cds[k]["ready"])
+        ready = cds[last]["ready"]
+        secs = next((cds[k]["secs"] for k in members if isinstance(cds[k].get("secs"), float) and ready - cds[k]["ready"] <= TOGETHER), None)
+        done.update(members)
+        # a recipe outside the group that the game stopped with it: same profession, same end (Refined Scale of Onyxia)
+        done.update(k for k in cds if known.get(k, {}).get("skill") == known[last]["skill"] and ready and abs(cds[k]["ready"] - ready) <= TOGETHER)
+        if not hidden("g" + group):
+            rows.append(("g" + group, shared_name(rec, group, ready, secs, members, known), int(ready)))
+    for key, cd in cds.items():
+        if key not in done and not hidden(key):
+            rows.append((key, str(cd.get("name") or known.get(key, {}).get("name") or "Item " + key[1:]), int(cd["ready"])))
+    return rows
+
+
 def read_cooldowns(paths):
-    """{(character, id): (name, ready)} from every file, or None when no file has the record."""
-    found, any_record = {}, False
+    """{(character, id): (name, ready)} from every file, or None when no file has the record. One never used is ready 0."""
+    found, any_record, no_list = {}, False, False
     for path in paths:
+        try:
+            known = read_list(path)
+        except NoList:                                      # another version of the game, without the addon now
+            no_list = True
+            continue
         with open(path, encoding="utf-8", errors="replace") as f:
-            db = read_variable(f.read(), VARIABLE)
-        if not isinstance(db, dict):
+            record = as_table(read_variable(f.read(), VARIABLE)).get("cooldowns")
+        if not isinstance(record, dict):
             continue
         any_record = True
-        chars = db.get("chars")
-        for char, cds in (chars.items() if isinstance(chars, dict) else ()):
-            for key, cd in (cds.items() if isinstance(cds, dict) else ()):
-                ready = cd.get("ready") if isinstance(cd, dict) else None
-                if isinstance(ready, float) and (char, key) not in found or isinstance(ready, float) and ready > found[(char, key)][1]:
-                    found[(str(char), str(key))] = (str(cd.get("name") or key), int(ready))
+        chars, skip = as_table(record.get("chars")), as_table(record.get("skip"))
+        for char, rec in chars.items():
+            for key, name, ready in character_cooldowns(as_table(rec), skip, known):
+                if (char, key) not in found or ready > found[(char, key)][1]:
+                    found[(str(char), key)] = (name, ready)
+    if no_list and not any_record:
+        raise NoList
     return found if any_record else None
 
 
@@ -148,7 +234,7 @@ def message(cooldowns, now):
     def field(s):
         return urllib.parse.quote(s, safe=" ':()-")
 
-    rows = [(ready, key, char, name) for (char, key), (name, ready) in cooldowns.items() if ready > now - KEEP_READY]
+    rows = [(ready, key, char, name) for (char, key), (name, ready) in cooldowns.items() if ready and ready > now - KEEP_READY]
     # running ones first, the soonest first; then finished ones, the latest first: what doesn't fit is the oldest
     rows.sort(key=lambda r: (0, r[0]) if r[0] > now else (1, -r[0]))
     text, sep = "FACD1|%d|" % now, ""
@@ -215,6 +301,9 @@ class Watcher:
             if stamp != self.seen:
                 self.cooldowns = read_cooldowns(files)
                 self.seen = stamp
+        except NoList:
+            self.status = "Found the addon's saved file, but not its list of recipes. Check that the installed addon has the Profession Cooldowns part."
+            return
         except (OSError, ValueError, StopIteration):
             return                                      # being written: the next step reads it
         if self.cooldowns is None:
@@ -229,8 +318,9 @@ class Watcher:
             self.status = "Couldn't send (%s). Trying again soon." % (getattr(e, "reason", None) or e)
             return
         self.sent, self.sent_at, self.retry_at, self.wait = dict(self.cooldowns), now, 0, 30
-        running = sum(1 for _, ready in self.cooldowns.values() if ready > now)
-        self.status = "Sent at %s: %d running, %d ready." % (time.strftime("%H:%M", time.localtime(now)), running, len(self.cooldowns) - running)
+        times = [ready for _, ready in self.cooldowns.values()]
+        running, over = sum(t > now for t in times), sum(t > 0 and now - KEEP_READY < t <= now for t in times)
+        self.status = "Sent at %s: %d running, %d ready." % (time.strftime("%H:%M", time.localtime(now)), running, over)
 
     def again(self):
         self.sent, self.retry_at = None, 0
