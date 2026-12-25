@@ -10,7 +10,11 @@ import android.app.job.JobScheduler
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.drawable.Icon
 import android.os.Build
+import android.view.View
+import android.widget.RemoteViews
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -92,17 +96,15 @@ object Sync {
     }
 
     /** False when notifications are off, so that what is ready is announced once they are on. */
-    private fun announce(context: Context, due: List<Cooldown>): Boolean {
-        val lines = due.map { "${it.name} (${it.who})" }
-        val text = if (due.size == 1) due[0].who else lines.joinToString(", ")
-        val style = Notification.InboxStyle()
-        if (due.size > 1) lines.take(7).forEach { style.addLine(it) }
-        return post(context, due[0].key.hashCode(), Core.title(due), text, if (due.size > 1) style else null)
+    private fun announce(context: Context, due: List<Cooldown>) = post(context, due[0].key.hashCode(), due, "")
+
+    /** Looks like a real one, of a cooldown on the list when there is one. */
+    fun test(context: Context): Boolean {
+        val cd = Store(context).snapshot?.cooldowns?.firstOrNull() ?: Cooldown(0, "", "Your character", "Mooncloth")
+        return post(context, 0, listOf(cd), "This is a test")
     }
 
-    fun test(context: Context) = post(context, 0, "Mooncloth is ready", "This is a test", null)
-
-    private fun post(context: Context, id: Int, title: String, text: String, style: Notification.Style?): Boolean {
+    private fun post(context: Context, id: Int, due: List<Cooldown>, more: String): Boolean {
         val notes = context.getSystemService(NotificationManager::class.java)
         notes.createNotificationChannel(
             NotificationChannel(CHANNEL, "Cooldown ready", NotificationManager.IMPORTANCE_HIGH),
@@ -112,16 +114,52 @@ object Sync {
             context, 0, Intent(context, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val one = due.singleOrNull()
+        val small = RemoteViews(context.packageName, R.layout.note)
+        small.setTextViewText(R.id.title, Core.title(due))
+        if (one != null) {
+            small.addView(R.id.rows, row(context, one, more, icon = false)) // its icon is the large one
+        } else {
+            due.take(3).forEach { small.addView(R.id.across, row(context, it, "", icon = true)) }
+        }
         val note = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_hourglass)
             .setColor(context.getColor(R.color.gold))
-            .setContentTitle(title)
-            .setContentText(text)
+            .setContentTitle(Core.title(due))
+            .setContentText(if (one != null) one.who else due.joinToString { "${it.name} (${it.who})" })
+            .setStyle(Notification.DecoratedCustomViewStyle())
+            .setCustomContentView(small)
             .setContentIntent(open)
             .setAutoCancel(true)
-        if (style != null) note.setStyle(style)
+        WowClass.of(one?.cls ?: "")?.let { note.setLargeIcon(Icon.createWithResource(context, it.icon)) }
+        if (one == null) {
+            val big = RemoteViews(context.packageName, R.layout.note)
+            big.setTextViewText(R.id.title, Core.title(due))
+            due.take(8).forEach { big.addView(R.id.rows, row(context, it, it.name, icon = true)) }
+            note.setCustomBigContentView(big)
+        }
         notes.notify(id, note.build())
         return true
+    }
+
+    /** The character's name in the colour of the class, and what goes with it. */
+    private fun row(context: Context, cd: Cooldown, what: String, icon: Boolean): RemoteViews {
+        val row = RemoteViews(context.packageName, R.layout.note_row)
+        row.setTextViewText(R.id.who, cd.who)
+        row.setTextViewText(R.id.what, what)
+        val cls = WowClass.of(cd.cls) ?: return row
+        if (icon) {
+            row.setImageViewResource(R.id.icon, cls.icon)
+            row.setViewVisibility(R.id.icon, View.VISIBLE)
+        }
+        val light = Core.onLight(cls.color)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            row.setColorInt(R.id.who, "setTextColor", light, cls.color)
+        } else {
+            val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+            row.setTextColor(R.id.who, if (night) cls.color else light)
+        }
+        return row
     }
 
     /** Checks every 15 minutes, the least Android allows, also after a restart of the phone. */

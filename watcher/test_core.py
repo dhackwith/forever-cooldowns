@@ -86,7 +86,7 @@ class Core(unittest.TestCase):
 
     def test_reads_and_sends(self):
         self.w.step()
-        self.assertEqual(self.got, [("/facd-" + "a" * 16, "FACD1|1000|5001,gAlchemy:Transmute,D%C3%A9von-Grobbulus,Transmute: Arcanite;900,s18560,D%C3%A9von-Grobbulus,Mooncloth")])
+        self.assertEqual(self.got, [("/facd-" + "a" * 16, "FACD1|1000|5001,gAlchemy:Transmute,D%C3%A9von-Grobbulus,Transmute: Arcanite,priest;900,s18560,D%C3%A9von-Grobbulus,Mooncloth,priest")])
         self.w.step()
         self.assertEqual(len(self.got), 1, "nothing changed: not sent again")
         self.now += core.RESEND + 1
@@ -114,6 +114,11 @@ class Core(unittest.TestCase):
         self.now += 31
         self.w.step()
         self.assertEqual(len(self.got), 1)
+
+    def test_a_character_without_a_class(self):
+        self.write(SAVED.replace('["class"] = "PRIEST",\n', ""))
+        self.w.step()
+        self.assertTrue(self.got[0][1].endswith(",Mooncloth,"), "sent all the same")
 
     def test_no_record(self):
         self.write("\nForeverArmouryDB = {\n}\n")
@@ -153,7 +158,7 @@ class Core(unittest.TestCase):
         self.assertEqual([r[0] for r in self.rows(cds, off={"s18560": True})], ["gAlchemy:Transmute"], "for this one")
 
     def test_message_fits(self):
-        many = {("Character%d-Some Long Realm" % i, "r%d" % i): ("Transmute: Something", 2000 + i) for i in range(500)}
+        many = {("Character%d-Some Long Realm" % i, "r%d" % i): ("Transmute: Something", 2000 + i, "warlock") for i in range(500)}
         text = core.message(many, 1000)
         self.assertLessEqual(len(text.encode()), 4096)
         self.assertTrue(text.startswith("FACD1|1000|2000,"), "the soonest are kept")

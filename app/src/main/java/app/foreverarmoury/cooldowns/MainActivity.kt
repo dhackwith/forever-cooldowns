@@ -23,6 +23,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowInsets
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -55,6 +56,7 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
+            setPadding(dp(20), dp(20), dp(20), dp(20)) // older Androids keep the bars clear themselves
             addView(page, MATCH_PARENT, WRAP_CONTENT)
         }
         scroll.setOnApplyWindowInsetsListener { v, insets ->
@@ -213,9 +215,18 @@ class MainActivity : Activity() {
                 background = rounded(panel)
                 setPadding(dp(16), dp(12), dp(16), dp(12))
             }
+            val cls = WowClass.of(cd.cls)
+            if (cls != null) {
+                val icon = ImageView(this).apply {
+                    setImageResource(cls.icon)
+                    background = rounded(panel, 6)
+                    clipToOutline = true
+                }
+                row.addView(icon, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(12) })
+            }
             val names = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             names.addView(label(cd.name, 16f, ink))
-            names.addView(label(cd.character, 13f, dim))
+            names.addView(label(cd.character, 14f, cls?.color ?: dim, bold = cls != null))
             row.addView(names, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             val left = label(Core.left(cd.ready - now), 16f, if (cd.ready <= now) gold else ink, bold = true)
             left.setPadding(dp(12), 0, 0, 0)
@@ -248,9 +259,9 @@ class MainActivity : Activity() {
         page.addView(b, box(top = if (main) 28 else 10))
     }
 
-    private fun rounded(color: Int) = GradientDrawable().apply {
+    private fun rounded(color: Int, corner: Int = 12) = GradientDrawable().apply {
         setColor(color)
-        cornerRadius = dp(12).toFloat()
+        cornerRadius = dp(corner).toFloat()
     }
 
     private fun box(top: Int) = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(top) }

@@ -16,7 +16,7 @@ android {
         applicationId = "app.foreverarmoury.cooldowns"
         minSdk = 26
         targetSdk = 36
-        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 2
         versionName = "1.0.$versionCode"
     }
 

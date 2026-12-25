@@ -17,6 +17,14 @@ class CoreTest {
     }
 
     @Test
+    fun readsTheClass() {
+        val cd = Snapshot.parse("FACD1|1|5,a,b,c,priest;5,a,b,c,;5,a,b,c")!!.cooldowns
+        assertEquals(listOf("priest", "", ""), cd.map { it.cls })
+        assertEquals(listOf(WowClass.PRIEST, null, null), cd.map { WowClass.of(it.cls) })
+        assertNull(Snapshot.parse("FACD1|1|5,a,b,c,priest,x"))
+    }
+
+    @Test
     fun takesTheNewestMessage() {
         assertEquals(1000L, Core.newest(listOf("FACD1|5|", line, "", "junk", "FACD1|999|"))!!.second.at)
         assertNull(Core.newest(listOf("junk")))
@@ -49,5 +57,11 @@ class CoreTest {
     @Test
     fun saysTimes() {
         assertEquals(listOf("Ready", "1m", "1h 0m", "1d 23h"), listOf(0L, 20L, 3600L, 47 * 3600L).map(Core::left))
+    }
+
+    @Test
+    fun darkensAColourOnlyWhereItMust() {
+        assertEquals(0xFF707070.toInt(), Core.onLight(0xFFFFFFFF.toInt()))
+        assertEquals(0xFF0070DE.toInt(), Core.onLight(0xFF0070DE.toInt()))
     }
 }
