@@ -10,7 +10,7 @@ A notification on your Android phone when a WoW Forever profession cooldown is r
 
 1. Install the addon with the Profession Cooldowns part. Open your profession windows once on each character, then `/reload`. `/fa cooldowns` shows what it has.
 2. On the PC, with [Python](https://www.python.org) installed, run `python watcher/cooldown_watcher.py` and tick **Start with Windows**.
-3. On the phone, open **Releases**, download `Cooldowns.apk` and install it. Type the pairing code the PC shows, and allow notifications, background checks and updates.
+3. On the phone, open **Releases**, download `Cooldowns.apk` and install it. Type the pairing code the PC shows, and allow notifications and background checks.
 
 ## Good to know
 
@@ -22,7 +22,7 @@ A notification on your Android phone when a WoW Forever profession cooldown is r
 
 ## Updates
 
-The app looks for a new release here a few times a day and installs it by itself. Android may ask first, always for the first one. **Update** and **Check for an update** in the app do it at once.
+The app looks for a new release here a few times a day and sends a notification when there is one. Tap it to download the new version, then open the file to install it over the old one; the pairing stays.
 
 To publish one: raise `versionCode` in `app/build.gradle.kts`, merge to `main`, push, and run `python tools/release.py`. It runs every test, builds the app, checks its signature and makes the release.
 

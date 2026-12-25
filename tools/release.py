@@ -1,4 +1,4 @@
-"""Publishes the version in app/build.gradle.kts as a GitHub release, which phones then update to.
+"""Publishes the version in app/build.gradle.kts as a GitHub release, which phones are then told of.
 Run it on main, committed and pushed: python tools/release.py"""
 import glob
 import os
@@ -56,7 +56,7 @@ def main():
 
     named = os.path.join(ROOT, "Cooldowns.apk")
     shutil.copyfile(APK, named)
-    run("gh", "release", "create", tag, named, "--target", head, "--title", tag, "--notes", "The app updates itself to this version. On a new phone, download Cooldowns.apk.")
+    run("gh", "release", "create", tag, named, "--target", head, "--title", tag, "--notes", "Download Cooldowns.apk on the phone and open it. It installs over the old version.")
 
 
 if __name__ == "__main__":

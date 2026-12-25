@@ -12,10 +12,6 @@
     <!-- So Android keeps checking for new cooldowns on days the app isn't opened. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" tools:ignore="BatteryLife" />
 
-    <!-- The app updates itself from its GitHub releases. -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
-
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
@@ -34,8 +30,6 @@
         </activity>
 
         <receiver android:name=".AlarmReceiver" android:exported="false" />
-
-        <receiver android:name=".UpdateReceiver" android:exported="false" />
 
         <receiver android:name=".RestartReceiver" android:exported="true">
             <intent-filter>
