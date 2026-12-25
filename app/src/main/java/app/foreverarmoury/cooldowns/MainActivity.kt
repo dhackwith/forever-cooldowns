@@ -31,6 +31,13 @@ import android.widget.Toast
 import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
+    companion object {
+        /** On screen now. */
+        @Volatile
+        var shown = false
+            private set
+    }
+
     private val ink = 0xFFF1E8D6.toInt()
     private val dim = 0xFFA89C86.toInt()
     private val gold = 0xFFE8B84A.toInt()
@@ -76,11 +83,14 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        shown = true
         clock.post(tick)
         check()
+        checkUpdate()
     }
 
     override fun onPause() {
+        shown = false
         clock.removeCallbacks(tick)
         super.onPause()
     }
@@ -103,6 +113,30 @@ class MainActivity : Activity() {
             }
         }
     }
+
+    private fun checkUpdate(asked: Boolean = false) {
+        thread {
+            val reached = Update.check(applicationContext, now = asked)
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                if (store.code != null) draw()
+                if (asked && !reached) Toast.makeText(this, "Couldn't reach GitHub", Toast.LENGTH_LONG).show()
+                if (asked && reached && Update.waiting(this) == null) Toast.makeText(this, "This is the newest version", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun update(version: Int) {
+        if (!Update.allowed(this)) return allowUpdates()
+        Toast.makeText(this, "Updating…", Toast.LENGTH_LONG).show()
+        thread {
+            Update.install(applicationContext, version)
+            runOnUiThread { if (!isDestroyed) draw() }
+        }
+    }
+
+    private fun allowUpdates() =
+        startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
 
     private fun draw() {
         page.removeAllViews()
@@ -147,6 +181,7 @@ class MainActivity : Activity() {
             },
             14f, dim, top = 4,
         )
+        drawUpdate()
         drawFixes()
 
         val all = snapshot?.cooldowns ?: emptyList()
@@ -161,6 +196,7 @@ class MainActivity : Activity() {
         button("Send a test notification") {
             if (!Sync.test(this)) askForNotifications()
         }
+        button("Check for an update") { checkUpdate(asked = true) }
         button("Pair with another code") {
             AlertDialog.Builder(this)
                 .setMessage("Remove this pairing? You'll need the code from your PC to pair again.")
@@ -172,6 +208,13 @@ class MainActivity : Activity() {
                 .setNegativeButton("Cancel", null)
                 .show()
         }
+        say("Version ${BuildConfig.VERSION_NAME}", 13f, dim, top = 16)
+    }
+
+    private fun drawUpdate() {
+        val version = Update.waiting(this) ?: return
+        say(store.updateProblem ?: "Version 1.0.$version is out.", 14f, gold, top = 16)
+        button("Update") { update(version) }
     }
 
     /** What the phone's settings stand in the way of. */
@@ -186,6 +229,10 @@ class MainActivity : Activity() {
             button("Allow background checks") {
                 startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
             }
+        }
+        if (!Update.allowed(this)) {
+            say("The app can keep itself up to date if you let it install its updates.", 14f, gold, top = 16)
+            button("Allow updates") { allowUpdates() }
         }
     }
 

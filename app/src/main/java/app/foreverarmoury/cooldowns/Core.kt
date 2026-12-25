@@ -79,6 +79,11 @@ object Core {
         else -> "${seconds / 86400} days ago"
     }
 
+    /** The version of a release's address, .../releases/tag/v1.0.7 */
+    fun release(address: String): Int? = Regex("/releases/tag/v1\\.0\\.(\\d{1,6})$").find(address)?.groupValues?.get(1)?.toInt()
+
+    fun tag(version: Int) = "v1.0.$version"
+
     fun title(due: List<Cooldown>): String =
         if (due.size == 1) "${due[0].name} is ready" else "${due.size} cooldowns are ready"
 

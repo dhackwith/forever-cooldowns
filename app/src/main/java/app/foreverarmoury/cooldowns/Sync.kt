@@ -24,6 +24,7 @@ object Sync {
     private const val SERVER = "https://ntfy.sh"
     private const val CHANNEL = "ready"
     private const val JOB = 1
+    private const val UPDATE_NOTE = 1
 
     fun now() = System.currentTimeMillis() / 1000
 
@@ -139,6 +140,26 @@ object Sync {
             note.setCustomBigContentView(big)
         }
         notes.notify(id, note.build())
+        return true
+    }
+
+    /** A plain notification that opens something. False when notifications are off. */
+    fun say(context: Context, title: String, text: String, opens: Intent): Boolean {
+        val notes = context.getSystemService(NotificationManager::class.java)
+        notes.createNotificationChannel(NotificationChannel("update", "App updates", NotificationManager.IMPORTANCE_DEFAULT))
+        if (!notes.areNotificationsEnabled()) return false
+        val open = PendingIntent.getActivity(context, 2, opens, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        notes.notify(
+            UPDATE_NOTE,
+            Notification.Builder(context, "update")
+                .setSmallIcon(R.drawable.ic_hourglass)
+                .setColor(context.getColor(R.color.gold))
+                .setContentTitle(title)
+                .setContentText(text)
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build(),
+        )
         return true
     }
 

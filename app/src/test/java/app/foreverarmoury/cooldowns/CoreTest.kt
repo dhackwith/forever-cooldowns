@@ -25,6 +25,13 @@ class CoreTest {
     }
 
     @Test
+    fun readsAReleasesVersion() {
+        val page = "https://github.com/dhackwith/forever-cooldowns/releases"
+        assertEquals(12, Core.release("$page/tag/${Core.tag(12)}"))
+        listOf(page, "", "$page/tag/v2", "$page/tag/v1.0.3-beta", "$page/tag/v1.0.99999999999").forEach { assertNull(it, Core.release(it)) }
+    }
+
+    @Test
     fun takesTheNewestMessage() {
         assertEquals(1000L, Core.newest(listOf("FACD1|5|", line, "", "junk", "FACD1|999|"))!!.second.at)
         assertNull(Core.newest(listOf("junk")))
