@@ -206,7 +206,7 @@ def character_cooldowns(rec, skip, known):
 
 
 def read_cooldowns(paths):
-    """{(character, id): (name, ready)} from every file, or None when no file has the record. One never used is ready 0."""
+    """{(character, id): (name, ready, class)} from every file, or None when no file has the record. One never used is ready 0."""
     found, any_record, no_list = {}, False, False
     for path in paths:
         try:
@@ -221,25 +221,27 @@ def read_cooldowns(paths):
         any_record = True
         chars, skip = as_table(record.get("chars")), as_table(record.get("skip"))
         for char, rec in chars.items():
+            cls = as_table(rec).get("class")                # "PRIEST"
+            cls = cls.lower() if isinstance(cls, str) else ""
             for key, name, ready in character_cooldowns(as_table(rec), skip, known):
                 if (char, key) not in found or ready > found[(char, key)][1]:
-                    found[(str(char), key)] = (name, ready)
+                    found[(str(char), key)] = (name, ready, cls)
     if no_list and not any_record:
         raise NoList
     return found if any_record else None
 
 
-# ---- the message: FACD1|when|ready,id,character,name;ready,id,character,name ----
+# ---- the message: FACD1|when|ready,id,character,name,class;ready,id,character,name,class ----
 def message(cooldowns, now):
     def field(s):
         return urllib.parse.quote(s, safe=" ':()-")
 
-    rows = [(ready, key, char, name) for (char, key), (name, ready) in cooldowns.items() if ready and ready > now - KEEP_READY]
+    rows = [(ready, key, char, name, cls) for (char, key), (name, ready, cls) in cooldowns.items() if ready and ready > now - KEEP_READY]
     # running ones first, the soonest first; then finished ones, the latest first: what doesn't fit is the oldest
     rows.sort(key=lambda r: (0, r[0]) if r[0] > now else (1, -r[0]))
     text, sep = "FACD1|%d|" % now, ""
-    for ready, key, char, name in rows:
-        entry = sep + "%d,%s,%s,%s" % (ready, field(key), field(char), field(name))
+    for ready, key, char, name, cls in rows:
+        entry = sep + "%d,%s,%s,%s,%s" % (ready, field(key), field(char), field(name), field(cls))
         if len(text) + len(entry) > MOST_BYTES:
             break
         text, sep = text + entry, ";"
@@ -318,7 +320,7 @@ class Watcher:
             self.status = "Couldn't send (%s). Trying again soon." % (getattr(e, "reason", None) or e)
             return
         self.sent, self.sent_at, self.retry_at, self.wait = dict(self.cooldowns), now, 0, 30
-        times = [ready for _, ready in self.cooldowns.values()]
+        times = [ready for _, ready, _ in self.cooldowns.values()]
         running, over = sum(t > now for t in times), sum(t > 0 and now - KEEP_READY < t <= now for t in times)
         self.status = "Sent at %s: %d running, %d ready." % (time.strftime("%H:%M", time.localtime(now)), running, over)
 

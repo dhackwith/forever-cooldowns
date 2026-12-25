@@ -5,7 +5,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// A key of your own (see the README) lets a new APK install over the old one. Without it, the build's throwaway debug key signs.
+// Phones only take an update signed with the key of the version they have. Without KEYSTORE_FILE, this PC's debug key signs.
 val keystore: String? = System.getenv("KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
 
 android {
@@ -16,7 +16,8 @@ android {
         applicationId = "app.foreverarmoury.cooldowns"
         minSdk = 26
         targetSdk = 36
-        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        // raise it for each release: tools/release.py publishes it, and phones update to it
+        versionCode = System.getenv("COOLDOWNS_VERSION")?.toIntOrNull() ?: 3
         versionName = "1.0.$versionCode"
     }
 
@@ -29,6 +30,10 @@ android {
                 keyPassword = System.getenv("KEYSTORE_PASSWORD")
             }
         }
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     buildTypes {

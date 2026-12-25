@@ -3,7 +3,7 @@ package app.foreverarmoury.cooldowns
 import java.net.URLDecoder
 
 /** What the app decides, with no Android in it. Times are seconds since 1970. */
-data class Cooldown(val ready: Long, val id: String, val character: String, val name: String) {
+data class Cooldown(val ready: Long, val id: String, val character: String, val name: String, val cls: String = "") {
     val key get() = "$character|$id"
 
     /** "Devon" of "Devon-Grobbulus". */
@@ -12,15 +12,15 @@ data class Cooldown(val ready: Long, val id: String, val character: String, val 
 
 data class Snapshot(val at: Long, val cooldowns: List<Cooldown>) {
     companion object {
-        /** The watcher's message, FACD1|when|ready,id,character,name;... or null for anything else. */
+        /** The watcher's message, FACD1|when|ready,id,character,name,class;... or null for anything else. The class came later. */
         fun parse(line: String): Snapshot? {
             val parts = line.trim().split('|')
             if (parts.size != 3 || parts[0] != "FACD1") return null
             val at = parts[1].toLongOrNull() ?: return null
             val list = parts[2].split(';').filter { it.isNotEmpty() }.map { entry ->
                 val f = entry.split(',')
-                if (f.size != 4) return null
-                Cooldown(f[0].toLongOrNull() ?: return null, text(f[1]), text(f[2]), text(f[3]))
+                if (f.size !in 4..5) return null
+                Cooldown(f[0].toLongOrNull() ?: return null, text(f[1]), text(f[2]), text(f[3]), text(f.getOrElse(4) { "" }))
             }
             return Snapshot(at, list)
         }
@@ -79,6 +79,20 @@ object Core {
         else -> "${seconds / 86400} days ago"
     }
 
+    /** The version of a release's address, .../releases/tag/v1.0.7 */
+    fun release(address: String): Int? = Regex("/releases/tag/v1\\.0\\.(\\d{1,6})$").find(address)?.groupValues?.get(1)?.toInt()
+
+    fun tag(version: Int) = "v1.0.$version"
+
     fun title(due: List<Cooldown>): String =
         if (due.size == 1) "${due[0].name} is ready" else "${due.size} cooldowns are ready"
+
+    /** A class colour as it can be read on a light background: the same hue, darker as far as it needs to be. */
+    fun onLight(color: Int): Int {
+        fun part(shift: Int) = color shr shift and 255
+        var by = 1.0
+        fun light(shift: Int) = Math.pow(part(shift) * by / 255, 2.2)
+        while (0.2126 * light(16) + 0.7152 * light(8) + 0.0722 * light(0) > 0.18) by -= 0.02
+        return 255 shl 24 or ((part(16) * by).toInt() shl 16) or ((part(8) * by).toInt() shl 8) or (part(0) * by).toInt()
+    }
 }

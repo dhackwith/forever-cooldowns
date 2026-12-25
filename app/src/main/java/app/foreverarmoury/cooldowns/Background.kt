@@ -28,6 +28,7 @@ class SyncJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         thread {
             Sync.fetch(this)
+            Update.auto(this)
             jobFinished(params, false)
         }
         return true
