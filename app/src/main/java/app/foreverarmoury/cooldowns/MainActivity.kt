@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.NotificationManager
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -31,13 +32,6 @@ import android.widget.Toast
 import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
-    companion object {
-        /** On screen now. */
-        @Volatile
-        var shown = false
-            private set
-    }
-
     private val ink = 0xFFF1E8D6.toInt()
     private val dim = 0xFFA89C86.toInt()
     private val gold = 0xFFE8B84A.toInt()
@@ -83,14 +77,12 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        shown = true
         clock.post(tick)
         check()
         checkUpdate()
     }
 
     override fun onPause() {
-        shown = false
         clock.removeCallbacks(tick)
         super.onPause()
     }
@@ -126,18 +118,6 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun update(version: Int) {
-        if (!Update.allowed(this)) return allowUpdates()
-        Toast.makeText(this, "Updating…", Toast.LENGTH_LONG).show()
-        thread {
-            Update.install(applicationContext, version)
-            runOnUiThread { if (!isDestroyed) draw() }
-        }
-    }
-
-    private fun allowUpdates() =
-        startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
-
     private fun draw() {
         page.removeAllViews()
         say("Cooldowns", 28f, ink, bold = true)
@@ -164,6 +144,7 @@ class MainActivity : Activity() {
                 Sync.schedule(this)
                 draw()
                 check()
+                checkUpdate()
                 askForNotifications()
             }
         }
@@ -213,8 +194,14 @@ class MainActivity : Activity() {
 
     private fun drawUpdate() {
         val version = Update.waiting(this) ?: return
-        say(store.updateProblem ?: "Version 1.0.$version is out.", 14f, gold, top = 16)
-        button("Update") { update(version) }
+        say("Version 1.0.$version is out. Download it, then open the file to install it.", 14f, gold, top = 16)
+        button("Download the update") {
+            try {
+                startActivity(Update.download(version))
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(this, "No browser to download it with", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     /** What the phone's settings stand in the way of. */
@@ -229,10 +216,6 @@ class MainActivity : Activity() {
             button("Allow background checks") {
                 startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
             }
-        }
-        if (!Update.allowed(this)) {
-            say("The app can keep itself up to date if you let it install its updates.", 14f, gold, top = 16)
-            button("Allow updates") { allowUpdates() }
         }
     }
 

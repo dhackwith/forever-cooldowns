@@ -16,8 +16,8 @@ android {
         applicationId = "app.foreverarmoury.cooldowns"
         minSdk = 26
         targetSdk = 36
-        // raise it for each release: tools/release.py publishes it, and phones update to it
-        versionCode = System.getenv("COOLDOWNS_VERSION")?.toIntOrNull() ?: 3
+        // raise it for each release: tools/release.py publishes it, and phones are told of it
+        versionCode = System.getenv("COOLDOWNS_VERSION")?.toIntOrNull() ?: 4
         versionName = "1.0.$versionCode"
     }
 

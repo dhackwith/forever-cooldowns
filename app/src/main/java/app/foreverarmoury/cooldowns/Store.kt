@@ -27,14 +27,10 @@ class Store(context: Context) {
         get() = prefs.getLong("updateCheckedAt", 0)
         set(v) = prefs.edit().putLong("updateCheckedAt", v).apply()
 
-    /** The version not to try again by itself: the user was told of it, or Android refused it. */
+    /** The version already announced. */
     var updateTold: Int
         get() = prefs.getInt("updateTold", 0)
         set(v) = prefs.edit().putInt("updateTold", v).apply()
-
-    var updateProblem: String?
-        get() = prefs.getString("updateProblem", null)
-        set(v) = prefs.edit().putString("updateProblem", v).apply()
 
     /** The ready time last announced for each cooldown. Each is kept as "time key". */
     var told: Map<String, Long>
