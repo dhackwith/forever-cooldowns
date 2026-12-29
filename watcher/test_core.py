@@ -63,10 +63,11 @@ class Core(unittest.TestCase):
         class Ntfy(BaseHTTPRequestHandler):
             def do_POST(self):
                 body = self.rfile.read(int(self.headers["Content-Length"])).decode()
-                self.send_response(500 if test.failing else 200)
+                failing = test.failing                  # read once: the test changes it as soon as it has the answer
+                if not failing:
+                    test.got.append((self.path, body))  # before the answer, so the test finds it there
+                self.send_response(500 if failing else 200)
                 self.end_headers()
-                if not test.failing:
-                    test.got.append((self.path, body))
 
             def log_message(self, *a):
                 pass

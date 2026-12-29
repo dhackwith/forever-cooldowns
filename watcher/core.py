@@ -282,6 +282,83 @@ def save_config(path, cfg):
     os.replace(path + ".new", path)
 
 
+# ---- running in the background: what it last said, a log, and the task that keeps it running ----
+LOG_MOST = 200_000
+
+
+def status_path(cfg_path):
+    return os.path.join(os.path.dirname(cfg_path), "status.json")
+
+
+def log_path(cfg_path):
+    return os.path.join(os.path.dirname(cfg_path), "watcher.log")
+
+
+def again_path(cfg_path):
+    return os.path.join(os.path.dirname(cfg_path), "send-now")
+
+
+def write_status(cfg_path, text, now=None):
+    """What the running watcher last said, for a window that isn't the one running."""
+    path = status_path(cfg_path)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".new", "w", encoding="utf-8") as f:
+        json.dump({"status": text, "at": int(now if now is not None else time.time()), "pid": os.getpid()}, f)
+    os.replace(path + ".new", path)
+
+
+def read_status(cfg_path):
+    try:
+        with open(status_path(cfg_path), encoding="utf-8") as f:
+            got = json.load(f)
+        return got if isinstance(got, dict) and isinstance(got.get("status"), str) else None
+    except (OSError, ValueError):
+        return None
+
+
+def log(cfg_path, text, now=None):
+    """A line in the log. The log is cut to its newer half when it grows long."""
+    path = log_path(cfg_path)
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if os.path.exists(path) and os.path.getsize(path) > LOG_MOST:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                kept = f.read()[-LOG_MOST // 2:]
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(kept[kept.find("\n") + 1:])
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("%s  %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now if now is not None else time.time())), text))
+    except OSError:
+        pass                                            # a log that can't be written must not stop the watching
+
+
+def task_xml(program, arguments, user, every_minutes=5):
+    """The Task Scheduler task that keeps the watcher running: started at logon and looked at every few minutes, when it is
+    started again if it has stopped (a second copy is never started), and restarted if it fails."""
+    esc = lambda t: t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+    repeat = "<Repetition><Interval>PT%dM</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition>" % every_minutes
+    return """<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo><Description>Sends your WoW profession cooldowns to your phone. Started again if it stops.</Description></RegistrationInfo>
+  <Triggers>
+    <LogonTrigger><Enabled>true</Enabled><UserId>%(user)s</UserId></LogonTrigger>
+    <TimeTrigger>%(repeat)s<StartBoundary>2026-01-01T00:00:00</StartBoundary><Enabled>true</Enabled></TimeTrigger>
+  </Triggers>
+  <Principals><Principal id="Author"><UserId>%(user)s</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <RestartOnFailure><Interval>PT1M</Interval><Count>3</Count></RestartOnFailure>
+    <Enabled>true</Enabled>
+  </Settings>
+  <Actions Context="Author"><Exec><Command>%(program)s</Command><Arguments>%(arguments)s</Arguments></Exec></Actions>
+</Task>
+""" % {"user": esc(user), "repeat": repeat, "program": esc(program), "arguments": esc(arguments)}
+
+
 class Watcher:
     """step() is called every few seconds: it reads the files when they change and sends what changed."""
 
