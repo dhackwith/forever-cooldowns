@@ -9,11 +9,12 @@ A notification on your Android phone when a WoW Forever profession cooldown is r
 ## Set up
 
 1. Install the addon with the Profession Cooldowns part. Open your profession windows once on each character, then `/reload`. `/fa cooldowns` shows what it has.
-2. On the PC, with [Python](https://www.python.org) installed, run `python watcher/cooldown_watcher.py` and tick **Start with Windows**.
+2. On the PC, with [Python](https://www.python.org) installed, run `python watcher/cooldown_watcher.py` and tick **Always running**.
 3. On the phone, open **Releases**, download `Cooldowns.apk` and install it. Type the pairing code the PC shows, and allow notifications and background checks.
 
 ## Good to know
 
+- **Always running** makes a Windows scheduled task, "Forever Armoury Cooldowns": it starts the watcher without a window when you sign in, and starts it again within five minutes if it ever stops. Open the window any time for the pairing code; closing it stops nothing. What the watcher did, and when it started and stopped, is in `%APPDATA%\ForeverArmouryCooldowns\watcher.log`.
 - A cooldown is sent when you log out or `/reload`, not when you craft.
 - Which cooldowns are sent is the addon's choice: its list of long ones, without those you switched off or hid in its window.
 - Recipes that share one cooldown, the transmutes, are one notification.
